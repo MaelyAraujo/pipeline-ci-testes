@@ -1,0 +1,84 @@
+name: Pipeline CI - Testes Automatizados
+
+# ── GATILHOS ──────────────────────────────────────────────
+on:
+
+  # 1) Execução por push em qualquer branch
+  push:
+    branches:
+      - main
+      - 'feature/**'
+
+  # 2) Execução manual pelo GitHub (aba Actions)
+  workflow_dispatch:
+    inputs:
+      motivo:
+        description: 'Motivo da execução manual'
+        required: false
+        default: 'Execução manual solicitada'
+
+  # 3) Execução agendada — todo dia às 06:00 (horário UTC)
+  schedule:
+    - cron: '0 9 * * *'   # 09:00 UTC = 06:00 Brasília
+
+# ── JOBS ──────────────────────────────────────────────────
+jobs:
+
+  testes:
+    name: Executar Testes Cypress
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # 1. Baixa o código do repositório
+      - name: 📥 Checkout do código
+        uses: actions/checkout@v4
+
+      # 2. Configura Node.js
+      - name: ⚙️ Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      # 3. Instala dependências
+      - name: 📦 Instalar dependências
+        run: npm install
+
+      # 4. Executa os testes com Cypress (com relatório)
+      - name: 🧪 Executar testes
+        uses: cypress-io/github-action@v6
+        with:
+          browser: chrome
+          headed: false
+        continue-on-error: true   # Continua mesmo se testes falharem, para gerar relatório
+
+      # 5. Gera relatório HTML unificado
+      - name: 📊 Gerar relatório HTML
+        if: always()
+        run: |
+          npx mochawesome-merge cypress/reports/*.json -o cypress/reports/relatorio-final.json
+          npx marge cypress/reports/relatorio-final.json --reportDir cypress/reports/html --inline
+
+      # 6. Armazena o relatório como artefato da pipeline
+      - name: 💾 Publicar relatório como artefato
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-testes-${{ github.run_number }}
+          path: cypress/reports/html/
+          retention-days: 30
+
+      # 7. Exibe resumo no log
+      - name: 📝 Exibir resumo da execução
+        if: always()
+        run: |
+          echo "=========================================="
+          echo "  RESUMO DA EXECUÇÃO"
+          echo "=========================================="
+          echo "  Repositório : ${{ github.repository }}"
+          echo "  Branch      : ${{ github.ref_name }}"
+          echo "  Gatilho     : ${{ github.event_name }}"
+          echo "  Run número  : ${{ github.run_number }}"
+          echo "  Commit      : ${{ github.sha }}"
+          echo "=========================================="
